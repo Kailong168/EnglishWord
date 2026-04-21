@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>單字學習卡 APP 部署與互動指南</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chosen Palette: Warm Neutrals with Indigo Accents -->
+    <!-- Application Structure Plan: Dashboard approach with comparative analytics followed by task-oriented interactive guides. Chosen because users first need to evaluate which deployment method suits their technical background and needs (via the chart), and then they need structured, step-by-step functional navigation to execute their chosen method without being overwhelmed by unrelated instructions. -->
+    <!-- Visualization & Content Choices: README Deployment Methods -> Goal: Compare -> Grouped Bar Chart -> Interaction: Hover tooltips for precise scores -> Justification: A grouped bar chart clearly contrasts the pros and cons (Speed, Flexibility, Permanence) of each method side-by-side without using SVG -> Chart.js -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 380px;
+            }
+        }
+        body {
+            background-color: #FAFAF9;
+            color: #292524;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col">
+
+    <header class="bg-white border-b border-stone-200 py-8 shadow-sm">
+        <div class="max-w-5xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between">
+            <div>
+                <h1 class="text-3xl font-extrabold text-stone-800 flex items-center gap-3">
+                    <span class="text-4xl">🚀</span> 單字學習卡 APP 部署指南
+                </h1>
+                <p class="mt-2 text-stone-500 text-lg">探索三種不同的應用程式執行方式，並選擇最適合您的方案。</p>
+            </div>
+            <div class="mt-4 md:mt-0 px-4 py-2 bg-indigo-50 text-indigo-700 rounded-full font-medium text-sm border border-indigo-100">
+                互動式學習儀表板
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow max-w-5xl mx-auto w-full px-6 py-8 grid grid-cols-1 gap-12">
+
+        <section class="bg-white rounded-2xl shadow-sm border border-stone-200 p-8">
+            <h2 class="text-2xl font-bold mb-4 flex items-center gap-2">
+                <span class="text-2xl">📊</span> 方案比較分析
+            </h2>
+            <p class="text-stone-600 mb-8 leading-relaxed">
+                本區塊為您分析原始報告中提到的三種部署方式：「線上編輯器」、「本機開發」與「Vercel 發佈」。透過下方的圖表，您可以直觀地比較各方案在「建置速度」、「客製化彈性」與「存取永久性」三個維度上的優劣勢，幫助您做出最佳決策。您可以將滑鼠移至圖表上方查看詳細數值。
+            </p>
+            
+            <div class="w-full flex justify-center bg-stone-50 p-4 rounded-xl border border-stone-100">
+                <div class="chart-container">
+                    <canvas id="comparisonChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section class="bg-white rounded-2xl shadow-sm border border-stone-200 p-8">
+            <h2 class="text-2xl font-bold mb-4 flex items-center gap-2">
+                <span class="text-2xl">🛠️</span> 互動式實作指南
+            </h2>
+            <p class="text-stone-600 mb-8 leading-relaxed">
+                決定好方案了嗎？本區塊提供任務導向的步驟教學。請在下方點選您欲選擇的部署方式，系統將會為您展開專屬的互動式檢查清單。您可以點擊每個步驟來標記完成狀態，確保您不會遺漏任何一個關鍵動作。
+            </p>
+
+            <div class="flex flex-col md:flex-row gap-4 mb-8">
+                <button id="btn-tab-1" onclick="appLogic.switchTab(1)" class="tab-btn flex-1 py-4 px-6 rounded-xl border-2 border-indigo-500 bg-indigo-50 text-indigo-800 font-bold transition-all text-lg flex items-center justify-center gap-2">
+                    <span>⚡</span> 方式一：線上編輯器
+                </button>
+                <button id="btn-tab-2" onclick="appLogic.switchTab(2)" class="tab-btn flex-1 py-4 px-6 rounded-xl border-2 border-stone-200 bg-white text-stone-600 font-bold hover:bg-stone-50 transition-all text-lg flex items-center justify-center gap-2">
+                    <span>💻</span> 方式二：本機開發
+                </button>
+                <button id="btn-tab-3" onclick="appLogic.switchTab(3)" class="tab-btn flex-1 py-4 px-6 rounded-xl border-2 border-stone-200 bg-white text-stone-600 font-bold hover:bg-stone-50 transition-all text-lg flex items-center justify-center gap-2">
+                    <span>🌐</span> 方式三：Vercel 發佈
+                </button>
+            </div>
+
+            <div id="tab-1" class="tab-content animate-fade-in">
+                <div class="bg-indigo-50/50 p-6 rounded-xl border border-indigo-100 mb-6">
+                    <h3 class="text-xl font-bold text-indigo-900 mb-2">最快！免安裝的線上體驗</h3>
+                    <p class="text-indigo-700">適合不想在電腦上安裝軟體，只想馬上修改程式碼或預覽成果的您。</p>
+                </div>
+                <div class="space-y-3" id="checklist-1"></div>
+            </div>
+
+            <div id="tab-2" class="tab-content hidden animate-fade-in">
+                <div class="bg-stone-50 p-6 rounded-xl border border-stone-200 mb-6">
+                    <h3 class="text-xl font-bold text-stone-800 mb-2">本機開發（在您的電腦上執行）</h3>
+                    <p class="text-stone-600">適合需要離線作業、長久保存專案，或準備進行進階開發的您。需預先安裝 Node.js。</p>
+                </div>
+                <div class="space-y-3" id="checklist-2"></div>
+            </div>
+
+            <div id="tab-3" class="tab-content hidden animate-fade-in">
+                <div class="bg-blue-50 p-6 rounded-xl border border-blue-200 mb-6">
+                    <h3 class="text-xl font-bold text-blue-900 mb-2">永久免費發佈到網路上</h3>
+                    <p class="text-blue-700">完成本機開發後，將專案推上雲端，獲得專屬網址並分享給所有人！</p>
+                </div>
+                <div class="space-y-3" id="checklist-3"></div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <footer class="bg-stone-800 text-stone-400 py-8 text-center mt-auto">
+        <p>單字學習卡 APP 互動教學指南 &copy; 2026. Designed for optimal user understanding.</p>
+    </footer>
+
+    <script>
+        const appState = {
+            currentTab: 1
+        };
+
+        const checklistData = {
+            1: [
+                "打開瀏覽器，前往 StackBlitz 或 CodeSandbox。",
+                "選擇建立一個全新的 React + Vite 專案 (建議內建 Tailwind CSS)。",
+                "在左側檔案總管找到 src/App.jsx 或 src/App.js。",
+                "將我們剛剛完成的 App.jsx 程式碼 全部複製並貼上 取代原有的內容。",
+                "儲存後，右側畫面就會立刻跑出您的 APP，也可取得手機預覽網址！"
+            ],
+            2: [
+                "前置作業：確保電腦已安裝 Node.js。",
+                "建立專案：在終端機輸入 npm create vite@latest flashcard-app -- --template react 並進入資料夾。",
+                "安裝 Tailwind：輸入 npm install -D tailwindcss postcss autoprefixer 接著初始化 npx tailwindcss init -p。",
+                "設定 Tailwind：修改 tailwind.config.js 的 content 陣列，並在 index.css 加入 @tailwind 指令。",
+                "貼上程式碼：清空 src/App.jsx 內容並貼上單字卡 APP 程式碼。",
+                "啟動伺服器：執行 npm install 後輸入 npm run dev，於瀏覽器開啟 http://localhost:5173。"
+            ],
+            3: [
+                "前置作業：完成「方式二」的專案建立，並將專案推播 (Push) 上傳到 GitHub。",
+                "前往 Vercel.com 註冊一個免費的開發者帳號。",
+                "點擊 Add New... -> Project，並授權連結您的 GitHub 帳號。",
+                "在列表中選擇您的 flashcard-app 專案，點擊 Deploy。",
+                "等待約 1 分鐘，即可獲得永久免費的專屬網址，隨時隨地學習！"
+            ]
+        };
+
+        const appLogic = {
+            init: function() {
+                this.renderChecklists();
+                this.initChart();
+            },
+
+            switchTab: function(tabId) {
+                appState.currentTab = tabId;
+                
+                document.querySelectorAll('.tab-content').forEach(el => {
+                    el.classList.add('hidden');
+                });
+                document.querySelectorAll('.tab-btn').forEach(el => {
+                    el.className = 'tab-btn flex-1 py-4 px-6 rounded-xl border-2 border-stone-200 bg-white text-stone-600 font-bold hover:bg-stone-50 transition-all text-lg flex items-center justify-center gap-2';
+                });
+
+                document.getElementById('tab-' + tabId).classList.remove('hidden');
+                const activeBtn = document.getElementById('btn-tab-' + tabId);
+                
+                if(tabId === 1) {
+                    activeBtn.className = 'tab-btn flex-1 py-4 px-6 rounded-xl border-2 border-indigo-500 bg-indigo-50 text-indigo-800 font-bold transition-all text-lg flex items-center justify-center gap-2';
+                } else if(tabId === 2) {
+                    activeBtn.className = 'tab-btn flex-1 py-4 px-6 rounded-xl border-2 border-indigo-500 bg-indigo-50 text-indigo-800 font-bold transition-all text-lg flex items-center justify-center gap-2';
+                } else {
+                    activeBtn.className = 'tab-btn flex-1 py-4 px-6 rounded-xl border-2 border-indigo-500 bg-indigo-50 text-indigo-800 font-bold transition-all text-lg flex items-center justify-center gap-2';
+                }
+            },
+
+            toggleCheck: function(element) {
+                const icon = element.querySelector('.status-icon');
+                const text = element.querySelector('.status-text');
+                
+                if (element.classList.contains('bg-white')) {
+                    element.classList.remove('bg-white', 'border-stone-200');
+                    element.classList.add('bg-emerald-50', 'border-emerald-300');
+                    icon.textContent = '✅';
+                    text.classList.add('line-through', 'text-emerald-700', 'opacity-70');
+                    text.classList.remove('text-stone-700');
+                } else {
+                    element.classList.add('bg-white', 'border-stone-200');
+                    element.classList.remove('bg-emerald-50', 'border-emerald-300');
+                    icon.textContent = '⬜';
+                    text.classList.remove('line-through', 'text-emerald-700', 'opacity-70');
+                    text.classList.add('text-stone-700');
+                }
+            },
+
+            renderChecklists: function() {
+                [1, 2, 3].forEach(id => {
+                    const container = document.getElementById('checklist-' + id);
+                    let html = '';
+                    checklistData[id].forEach((step, index) => {
+                        html += `
+                            <div onclick="appLogic.toggleCheck(this)" class="group cursor-pointer bg-white border border-stone-200 p-5 rounded-xl shadow-sm hover:shadow-md transition-all flex items-start gap-4 select-none">
+                                <span class="status-icon text-xl mt-0.5">⬜</span>
+                                <div class="flex-1">
+                                    <span class="text-xs font-bold text-stone-400 uppercase tracking-wider mb-1 block">Step ${index + 1}</span>
+                                    <span class="status-text text-stone-700 text-lg leading-relaxed font-medium transition-all">${step}</span>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    container.innerHTML = html;
+                });
+            },
+
+            initChart: function() {
+                const ctx = document.getElementById('comparisonChart').getContext('2d');
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: ['建置速度 (快速)', '客製化彈性', '存取永久性'],
+                        datasets: [
+                            {
+                                label: '線上編輯器',
+                                data: [10, 3, 2],
+                                backgroundColor: 'rgba(99, 102, 241, 0.8)',
+                                borderRadius: 6
+                            },
+                            {
+                                label: '本機開發',
+                                data: [4, 10, 5],
+                                backgroundColor: 'rgba(168, 162, 158, 0.8)',
+                                borderRadius: 6
+                            },
+                            {
+                                label: 'Vercel 發佈',
+                                data: [6, 9, 10],
+                                backgroundColor: 'rgba(59, 130, 246, 0.8)',
+                                borderRadius: 6
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'top',
+                                labels: {
+                                    font: {
+                                        family: 'sans-serif',
+                                        size: 14
+                                    },
+                                    color: '#444'
+                                }
+                            },
+                            tooltip: {
+                                enabled: true,
+                                mode: 'index',
+                                intersect: false,
+                                backgroundColor: 'rgba(28, 25, 23, 0.9)',
+                                titleFont: { size: 14 },
+                                bodyFont: { size: 14 },
+                                padding: 12
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: 10,
+                                ticks: {
+                                    stepSize: 2,
+                                    color: '#78716c'
+                                },
+                                grid: {
+                                    color: '#f5f5f4'
+                                }
+                            },
+                            x: {
+                                ticks: {
+                                    color: '#57534e',
+                                    font: { size: 14 },
+                                    callback: function(value, index, values) {
+                                        const label = this.getLabelForValue(value);
+                                        return label.length > 16 ? label.substr(0, 16) + '...' : label;
+                                    }
+                                },
+                                grid: {
+                                    display: false
+                                }
+                            }
+                        },
+                        interaction: {
+                            mode: 'nearest',
+                            axis: 'x',
+                            intersect: false
+                        }
+                    }
+                });
+            }
+        };
+
+        window.onload = function() {
+            appLogic.init();
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,500 @@
+import React, { useState, useEffect, useCallback } from 'react';
+
+// 改用 Inline SVG，避免預覽環境外部套件載入失敗導致白畫面
+const Volume2 = ({ size = 24, className = "" }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+);
+const Upload = ({ size = 24, className = "" }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+);
+const BookOpen = ({ size = 24, className = "" }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+);
+const CheckCircle = ({ size = 24, className = "" }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+);
+// 新增 Info 與 X 圖示
+const Info = ({ size = 24, className = "" }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+);
+const X = ({ size = 24, className = "" }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+);
+
+export default function App() {
+  const [queue, setQueue] = useState([]);
+  const [totalCards, setTotalCards] = useState(0);
+  const [stats, setStats] = useState({ again: 0, hard: 0, good: 0, easy: 0 });
+  const [isFlipped, setIsFlipped] = useState(false);
+  const [showInfo, setShowInfo] = useState(false); // 控制說明視窗的狀態
+
+  // 取得圖片網址 (固定尺寸，根據單字取得)
+  const getImageUrl = useCallback((word) => `https://loremflickr.com/400/200/${encodeURIComponent(word)}`, []);
+
+  // 預先載入接下來的圖片，避免翻面時產生延遲感
+  useEffect(() => {
+    if (queue.length > 0 && !isFlipped) {
+      // 預載當前卡片與後續3張卡片的圖片
+      const cardsToPreload = queue.slice(0, 4);
+      cardsToPreload.forEach(card => {
+        const img = new Image();
+        img.src = getImageUrl(card.word);
+      });
+    }
+  }, [queue, isFlipped, getImageUrl]);
+
+  // 解析 CSV 內容，處理換行與雙引號
+  const parseCSV = (text) => {
+    const result = [];
+    let row = [];
+    let inQuotes = false;
+    let currentStr = '';
+    
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
+      if (char === '"') {
+        if (inQuotes && text[i + 1] === '"') {
+          currentStr += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (char === ',' && !inQuotes) {
+        row.push(currentStr);
+        currentStr = '';
+      } else if ((char === '\n' || char === '\r') && !inQuotes) {
+        if (char === '\r' && text[i + 1] === '\n') i++; // 略過 \r\n 的 \n
+        row.push(currentStr);
+        result.push(row);
+        row = [];
+        currentStr = '';
+      } else {
+        currentStr += char;
+      }
+    }
+    if (currentStr || row.length > 0) {
+      row.push(currentStr);
+      result.push(row);
+    }
+
+    // 將資料整理成卡片物件格式
+    return result
+      .filter((r) => r.length >= 2 && r[0].trim() !== '')
+      .map((r) => {
+        const word = r[0].trim();
+        const details = r[1];
+        // 移除空行以緊湊版面，避免捲動
+        const lines = details.split(/\r?\n/).map((l) => l.trim()).filter(l => l !== '');
+        
+        // 尋找例句的英文部分 (通常在【例句】標籤的下一行)
+        let exampleIdx = -1;
+        let exampleText = '';
+        const findIdx = lines.findIndex((l) => l.includes('【例句】'));
+        if (findIdx !== -1 && findIdx + 1 < lines.length) {
+          exampleIdx = findIdx + 1;
+          exampleText = lines[exampleIdx];
+        }
+        
+        return { word, detailsLines: lines, exampleIdx, exampleText };
+      });
+  };
+
+  const handleFileUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const parsedCards = parseCSV(evt.target.result);
+      
+      // 若超過 10 個單字，則隨機打亂並挑選最多 20 個單字
+      let selectedCards = parsedCards;
+      if (selectedCards.length > 10) {
+        const shuffled = [...selectedCards];
+        // 經典的 Fisher-Yates 洗牌演算法
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        // 隨機抽取前 20 個單字（若總數介於 11~19 則全拿）
+        selectedCards = shuffled.slice(0, 20);
+      }
+
+      setQueue(selectedCards);
+      setTotalCards(selectedCards.length);
+      setStats({ again: 0, hard: 0, good: 0, easy: 0 });
+      setIsFlipped(false);
+    };
+    reader.readAsText(file);
+    e.target.value = null; // 允許重複上傳相同檔案
+  };
+
+  // 處理 SRS 按鈕點擊 (使用 useCallback 包裝以利鍵盤監聽使用)
+  const handleSRSAction = useCallback((type) => {
+    setStats(prev => ({ ...prev, [type]: prev[type] + 1 }));
+    
+    setQueue(prevQueue => {
+      if (prevQueue.length === 0) return prevQueue;
+      const currentCard = prevQueue[0];
+      const restQueue = prevQueue.slice(1);
+      
+      switch (type) {
+        case 'again':
+          // 插入到剩下卡片的第2個位置 (index 1)
+          restQueue.splice(1, 0, currentCard);
+          break;
+        case 'hard':
+          // 插入到剩下卡片的中間位置
+          const mid = Math.floor(restQueue.length / 2);
+          restQueue.splice(mid, 0, currentCard);
+          break;
+        case 'good':
+          // 移至所有卡片的末端
+          restQueue.push(currentCard);
+          break;
+        case 'easy':
+          // 移除該卡片 (不加回 restQueue)
+          break;
+        default:
+          break;
+      }
+      return restQueue;
+    });
+    setIsFlipped(false);
+  }, []);
+
+  // 語音朗讀功能
+  const speak = useCallback((text) => {
+    if (!text || !window.speechSynthesis) return;
+    window.speechSynthesis.cancel(); // 停止當前語音
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-US';
+    utterance.rate = 0.75; // 設定朗讀速度
+    window.speechSynthesis.speak(utterance);
+  }, []);
+
+  // 當卡片翻面或切換時自動朗讀
+  useEffect(() => {
+    if (queue.length > 0) {
+      if (!isFlipped) {
+        speak(queue[0]?.word);
+      } else {
+        speak(queue[0]?.exampleText);
+      }
+    }
+  }, [queue, isFlipped, speak]);
+
+  // 監聽鍵盤操作 (Enter朗讀、空白鍵翻面、數字鍵評估、Esc關閉視窗)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // 避免在有輸入框的情境下誤觸
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+      if (e.key === 'Escape') {
+        setShowInfo(false);
+        return;
+      }
+
+      // 如果說明視窗開啟，暫停卡片快捷鍵功能
+      if (showInfo) return; 
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (queue.length > 0) {
+          if (!isFlipped) {
+            speak(queue[0]?.word);
+          } else {
+            speak(queue[0]?.exampleText);
+          }
+        }
+      } else if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault(); // 防止空白鍵讓畫面捲動
+        if (queue.length > 0) {
+          setIsFlipped((prev) => !prev);
+        }
+      } else if (queue.length > 0) {
+        if (e.key === '1') { e.preventDefault(); handleSRSAction('again'); }
+        else if (e.key === '2') { e.preventDefault(); handleSRSAction('hard'); }
+        else if (e.key === '3') { e.preventDefault(); handleSRSAction('good'); }
+        else if (e.key === '4') { e.preventDefault(); handleSRSAction('easy'); }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [queue, isFlipped, speak, handleSRSAction, showInfo]);
+
+  // 計算進度
+  const reviewedCount = totalCards - queue.length;
+  const progressPercent = totalCards > 0 ? Math.round((reviewedCount / totalCards) * 100) : 0;
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center py-12 px-4 font-sans selection:bg-indigo-100 relative">
+      
+      {/* 頂部介面：標題與匯入按鈕 */}
+      <div className="w-full max-w-lg mb-4 flex justify-between items-center bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+        <div className="flex items-center gap-3 text-slate-800">
+          <BookOpen className="text-indigo-500" size={28} />
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-wide">單字學習卡</h1>
+            {/* 新增的說明按鈕 */}
+            <button 
+              onClick={() => setShowInfo(true)} 
+              className="text-slate-300 hover:text-indigo-500 transition-colors p-1 rounded-full hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+              title="查看說明"
+            >
+              <Info size={20} />
+            </button>
+          </div>
+        </div>
+        <label className="cursor-pointer flex items-center gap-2 bg-indigo-50 text-indigo-700 px-4 py-2.5 rounded-xl hover:bg-indigo-100 hover:shadow-sm transition-all font-medium">
+          <Upload size={20} />
+          <span>匯入 CSV</span>
+          <input type="file" accept=".csv" className="hidden" onChange={handleFileUpload} />
+        </label>
+      </div>
+
+      {/* SRS 升級版進度與統計列 */}
+      {totalCards > 0 && (
+        <div className="w-full max-w-lg mb-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+          
+          {/* 進度文字與百分比 */}
+          <div className="flex justify-between items-end mb-2">
+            <span className="text-slate-700 font-bold tracking-wide">學習進度</span>
+            <span className="text-indigo-600 font-extrabold text-xl">{progressPercent}%</span>
+          </div>
+          
+          {/* 進度條本體 */}
+          <div className="w-full bg-slate-100 rounded-full h-3 mb-2 overflow-hidden shadow-inner">
+            <div 
+              className="bg-indigo-500 h-3 rounded-full transition-all duration-500 ease-out relative" 
+              style={{ width: `${progressPercent}%` }}
+            >
+              <div className="absolute top-0 left-0 w-full h-full bg-white/20 animate-pulse"></div>
+            </div>
+          </div>
+          
+          {/* 詳細數量資訊 */}
+          <div className="flex justify-between items-center mb-5 text-xs text-slate-500 font-medium px-1">
+            <span>已複習: <strong className="text-slate-700">{reviewedCount}</strong> 張</span>
+            <span>剩餘: <strong className="text-slate-700">{queue.length}</strong> 張</span>
+            <span>總數: <strong className="text-slate-700">{totalCards}</strong> 張</span>
+          </div>
+          
+          {/* 四色統計指標 (支援鍵盤數字鍵) */}
+          <div className="flex justify-between text-sm font-bold gap-2">
+            <button onClick={() => handleSRSAction('again')} disabled={queue.length === 0} className="flex-1 text-center text-red-700 bg-red-100 hover:bg-red-200 px-1 py-2 rounded-lg border border-red-200 shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2"><span className="opacity-60 font-normal text-xs sm:text-sm">[1]</span> <span>Again: {stats.again}</span></button>
+            <button onClick={() => handleSRSAction('hard')} disabled={queue.length === 0} className="flex-1 text-center text-orange-700 bg-orange-100 hover:bg-orange-200 px-1 py-2 rounded-lg border border-orange-200 shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2"><span className="opacity-60 font-normal text-xs sm:text-sm">[2]</span> <span>Hard: {stats.hard}</span></button>
+            <button onClick={() => handleSRSAction('good')} disabled={queue.length === 0} className="flex-1 text-center text-emerald-700 bg-emerald-100 hover:bg-emerald-200 px-1 py-2 rounded-lg border border-emerald-200 shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2"><span className="opacity-60 font-normal text-xs sm:text-sm">[3]</span> <span>Good: {stats.good}</span></button>
+            <button onClick={() => handleSRSAction('easy')} disabled={queue.length === 0} className="flex-1 text-center text-blue-700 bg-blue-100 hover:bg-blue-200 px-1 py-2 rounded-lg border border-blue-200 shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2"><span className="opacity-60 font-normal text-xs sm:text-sm">[4]</span> <span>Easy: {stats.easy}</span></button>
+          </div>
+        </div>
+      )}
+
+      {/* 卡片顯示區域 */}
+      {totalCards > 0 ? (
+        queue.length > 0 ? (
+          <div className="w-full max-w-lg flex flex-col items-center">
+            
+            {/* 獨立卡片佈局 */}
+            <div
+              className="w-full min-h-[360px] bg-white rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-100 p-10 cursor-pointer relative flex flex-col justify-center transition-all hover:shadow-2xl"
+              onClick={() => setIsFlipped(true)}
+            >
+              {/* 翻頁提示 */}
+              <div className="absolute top-4 right-6 text-xs text-slate-400 font-medium tracking-widest uppercase">
+                {isFlipped ? '背面 BACK' : '正面 FRONT'}
+              </div>
+
+              {!isFlipped ? (
+                // 正面佈局
+                <div className="flex flex-col items-center justify-center text-center animate-in fade-in zoom-in-95 duration-300 h-full my-auto py-8">
+                  <div className="flex items-center gap-5">
+                    <h2 className="text-6xl font-extrabold text-slate-800 tracking-tight">
+                      {queue[0].word}
+                    </h2>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        speak(queue[0].word);
+                      }}
+                      className="p-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-full transition-colors focus:ring-4 focus:ring-indigo-50"
+                      title="朗讀單字 (或按Enter鍵)"
+                    >
+                      <Volume2 size={32} />
+                    </button>
+                  </div>
+                  <p className="mt-8 text-slate-400 text-sm font-medium">點擊卡片，或按「空白鍵」顯示背面</p>
+                </div>
+              ) : (
+                // 背面佈局：加入圖片、緊湊文字行距、去蕪存菁
+                <div className="flex flex-col w-full text-left animate-in fade-in zoom-in-95 duration-300">
+                  {/* 根據單字語義自動獲取圖片 */}
+                  <div className="w-full h-32 md:h-40 bg-slate-100 rounded-xl overflow-hidden mb-3 shrink-0 relative shadow-sm border border-slate-200">
+                    <img 
+                      src={getImageUrl(queue[0].word)} 
+                      alt={queue[0].word} 
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  
+                  {/* 文字細節 (縮減行距與字體以防捲動) */}
+                  <div className="flex flex-col gap-1.5 text-slate-700 text-sm md:text-base w-full">
+                    {queue[0].detailsLines.map((line, idx) => {
+                      // 弱化標籤外觀，隱藏例句標籤以節省垂直空間
+                      if (line.match(/^【.*】$/) && !line.includes('例句')) {
+                        return <div key={idx} className="text-xs font-bold text-indigo-400 mt-1">{line}</div>;
+                      }
+                      if (line.includes('【例句】')) return null;
+
+                      const isExample = idx === queue[0].exampleIdx;
+                      const isChineseTranslation = idx === queue[0].exampleIdx + 1;
+                      
+                      return (
+                        <div
+                          key={idx}
+                          className={`flex items-start gap-2 ${
+                            isExample || isChineseTranslation ? 'px-3' : 'px-1'
+                          } ${isExample ? 'mt-2 pt-2 bg-indigo-50/80 rounded-t-xl border-t border-indigo-100' : ''} ${isChineseTranslation ? 'pb-2 bg-indigo-50/80 rounded-b-xl border-b border-indigo-100 mb-1' : ''}`}
+                        >
+                          <span className={`flex-1 leading-snug ${isExample ? 'text-indigo-800 font-bold' : ''} ${isChineseTranslation ? 'text-indigo-600/80 text-sm' : ''}`}>
+                            {line}
+                          </span>
+                          {isExample && (
+                            <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              speak(queue[0].exampleText);
+                            }}
+                            className="p-1.5 mt-[-2px] bg-white hover:bg-indigo-100 text-indigo-600 rounded-full shadow-sm transition-colors flex-shrink-0"
+                            title="朗讀例句 (或按Enter鍵)"
+                          >
+                            <Volume2 size={18} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        // 練習完成畫面
+        <div className="flex flex-col items-center justify-center w-full max-w-lg min-h-[400px] bg-white rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-100 p-10 text-center animate-in zoom-in-95 duration-500">
+            <CheckCircle className="text-emerald-500 mb-6" size={80} />
+            <h2 className="text-3xl font-bold text-slate-800 mb-4">練習完成！</h2>
+            <p className="text-slate-500 mb-8 font-medium">太棒了！你已經複習完所有的卡片了。</p>
+            <div className="grid grid-cols-2 gap-4 w-full">
+              <div className="bg-red-50 py-4 rounded-2xl font-bold text-red-600 flex flex-col shadow-sm">
+                <span className="text-sm opacity-70 mb-1">Again</span>
+                <span className="text-3xl">{stats.again}</span>
+              </div>
+              <div className="bg-orange-50 py-4 rounded-2xl font-bold text-orange-600 flex flex-col shadow-sm">
+                <span className="text-sm opacity-70 mb-1">Hard</span>
+                <span className="text-3xl">{stats.hard}</span>
+              </div>
+              <div className="bg-emerald-50 py-4 rounded-2xl font-bold text-emerald-600 flex flex-col shadow-sm">
+                <span className="text-sm opacity-70 mb-1">Good</span>
+                <span className="text-3xl">{stats.good}</span>
+              </div>
+              <div className="bg-blue-50 py-4 rounded-2xl font-bold text-blue-600 flex flex-col shadow-sm">
+                <span className="text-sm opacity-70 mb-1">Easy</span>
+                <span className="text-3xl">{stats.easy}</span>
+              </div>
+            </div>
+          </div>
+        )
+      ) : (
+        // 未匯入狀態的佔位畫面
+        <div className="flex flex-col items-center justify-center w-full max-w-lg h-[400px] border-2 border-dashed border-slate-300 rounded-3xl bg-slate-100/50 text-slate-400">
+          <Upload size={64} className="mb-6 opacity-40" />
+          <p className="text-lg font-medium">請點擊上方按鈕匯入 CSV 檔開始學習</p>
+          <p className="text-sm mt-2">支援包含換行與標點符號的標準格式</p>
+        </div>
+      )}
+
+      {/* 說明與操作指南彈出視窗 (Modal) */}
+      {showInfo && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          onClick={() => setShowInfo(false)}
+        >
+          <div 
+            className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-7 relative animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* 關閉按鈕 */}
+            <button 
+              onClick={() => setShowInfo(false)} 
+              className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1 rounded-full transition-colors"
+            >
+              <X size={24} />
+            </button>
+            
+            <h2 className="text-2xl font-bold text-slate-800 mb-6 flex items-center gap-2">
+              <Info className="text-indigo-500" size={26} />
+              操作與學習說明
+            </h2>
+
+            <div className="space-y-6">
+              {/* 快捷鍵區塊 */}
+              <section>
+                <h3 className="text-lg font-bold text-slate-700 mb-3 border-b border-slate-100 pb-2">⌨️ 鍵盤快捷鍵</h3>
+                <ul className="space-y-3 text-sm text-slate-600 font-medium">
+                  <li className="flex items-center gap-3">
+                    <kbd className="px-2 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-slate-700 shadow-sm font-mono text-xs w-16 text-center">Space</kbd>
+                    <span>翻轉卡片 (正面 ↔ 背面)</span>
+                  </li>
+                  <li className="flex items-center gap-3">
+                    <kbd className="px-2 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-slate-700 shadow-sm font-mono text-xs w-16 text-center">Enter</kbd>
+                    <span>朗讀當前單字或例句</span>
+                  </li>
+                  <li className="flex items-center gap-3">
+                    <kbd className="px-2 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-slate-700 shadow-sm font-mono text-xs w-16 text-center">1 ~ 4</kbd>
+                    <span>快速評估難易度並切換下一張</span>
+                  </li>
+                </ul>
+              </section>
+
+              {/* SRS 分類邏輯區塊 */}
+              <section>
+                <h3 className="text-lg font-bold text-slate-700 mb-3 border-b border-slate-100 pb-2">🧠 難易度分類 (SRS)</h3>
+                <p className="text-xs text-slate-500 mb-3 leading-relaxed">
+                  系統會根據您選擇的難易度，自動將單字安排在最適當的時機重新出現，加深大腦記憶：
+                </p>
+                <ul className="space-y-3 text-sm">
+                  <li className="flex items-start gap-3 bg-red-50/50 p-2 rounded-lg">
+                    <span className="font-bold text-red-600 mt-0.5 min-w-[3.5rem]">[1] Again</span>
+                    <span className="text-slate-600">完全忘記或答錯。卡片將在下一張之後<strong className="text-red-700">立即再次出現</strong>。</span>
+                  </li>
+                  <li className="flex items-start gap-3 bg-orange-50/50 p-2 rounded-lg">
+                    <span className="font-bold text-orange-600 mt-0.5 min-w-[3.5rem]">[2] Hard</span>
+                    <span className="text-slate-600">想了很久才想起來。卡片將安插在剩餘卡片的<strong className="text-orange-700">中間位置</strong>。</span>
+                  </li>
+                  <li className="flex items-start gap-3 bg-emerald-50/50 p-2 rounded-lg">
+                    <span className="font-bold text-emerald-600 mt-0.5 min-w-[3.5rem]">[3] Good</span>
+                    <span className="text-slate-600">順利答對。卡片將移至所有剩餘卡片的<strong className="text-emerald-700">最後面</strong>再次複習。</span>
+                  </li>
+                  <li className="flex items-start gap-3 bg-blue-50/50 p-2 rounded-lg">
+                    <span className="font-bold text-blue-600 mt-0.5 min-w-[3.5rem]">[4] Easy</span>
+                    <span className="text-slate-600">倒背如流。卡片將從本次練習中<strong className="text-blue-700">移除並標示完成</strong>。</span>
+                  </li>
+                </ul>
+              </section>
+            </div>
+            
+            <div className="mt-8 text-center">
+              <button 
+                onClick={() => setShowInfo(false)}
+                className="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-3 px-4 rounded-xl transition-colors shadow-md"
+              >
+                我了解了，開始學習！
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
